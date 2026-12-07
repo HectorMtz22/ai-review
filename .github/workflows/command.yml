@@ -1,0 +1,54 @@
+# Reusable: answer "/oc ..." or "/opencode ..." comments on PRs and issues (questions or code changes).
+name: command
+
+on:
+  workflow_call:
+    inputs:
+      model:
+        type: string
+        required: false
+        default: ""
+    secrets:
+      OPENCODE_API_KEY:
+        required: false
+
+jobs:
+  opencode:
+    # Only the repo owner and collaborators can trigger it: it can push commits and spends the subscription.
+    if: >-
+      (github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment') &&
+      (contains(github.event.comment.body, '/oc') || contains(github.event.comment.body, '/opencode')) &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - name: Check for OPENCODE_API_KEY
+        env:
+          KEY: ${{ secrets.OPENCODE_API_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::OPENCODE_API_KEY is not set in this repo (gh secret set OPENCODE_API_KEY)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Configure git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - uses: anomalyco/opencode/github@latest
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+        with:
+          model: ${{ inputs.model || vars.OPENCODE_MODEL || 'opencode-go/glm-5.3' }}
+          use_github_token: true

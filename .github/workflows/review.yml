@@ -45,16 +45,24 @@ jobs:
         with:
           fetch-depth: 0
 
-      - if: steps.key.outputs.ok == 'true'
-        uses: anomalyco/opencode/github@latest
+      - name: Install opencode
+        if: steps.key.outputs.ok == 'true'
+        run: |
+          # Replaces anomalyco/opencode/github: its version lookup is an unauthenticated GitHub API call
+          # that fails under shared-runner rate limits and kills the job (exit 1) despite its fallback.
+          for i in 1 2 3; do curl -fsSL https://opencode.ai/install | bash && break; sleep 5; done
+          echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
+
+      - name: Run opencode
+        if: steps.key.outputs.ok == 'true'
+        run: opencode github run
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ github.token }}
-        with:
-          model: ${{ inputs.model || vars.OPENCODE_MODEL || 'opencode-go/glm-5.3' }}
-          use_github_token: true
-          prompt: |
+          MODEL: ${{ inputs.model || vars.OPENCODE_MODEL || 'opencode-go/glm-5.3' }}
+          USE_GITHUB_TOKEN: "true"
+          PROMPT: |
             You are reviewing pull request #${{ github.event.pull_request.number }} in ${{ github.repository }}
             (base `${{ github.event.pull_request.base.ref }}`, head commit ${{ github.event.pull_request.head.sha }}).
             The repo is checked out at the head commit with full history.

@@ -26,7 +26,21 @@ jobs:
       pull-requests: write
       issues: write
     steps:
+      # The `if` above is a substring match ("docs/ocr.md" contains "/oc"); require a standalone word.
+      - name: Check for a /oc or /opencode command
+        id: cmd
+        env:
+          BODY: ${{ github.event.comment.body }}
+        run: |
+          if printf '%s\n' "$BODY" | grep -qE '(^|[[:space:]])/(oc|opencode)([[:space:]]|$)'; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No /oc or /opencode command in this comment; skipping."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Check for OPENCODE_API_KEY
+        if: steps.cmd.outputs.ok == 'true'
         env:
           KEY: ${{ secrets.OPENCODE_API_KEY }}
         run: |
@@ -35,16 +49,19 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/checkout@v6
+      - if: steps.cmd.outputs.ok == 'true'
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
       - name: Configure git identity
+        if: steps.cmd.outputs.ok == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       - name: Install opencode
+        if: steps.cmd.outputs.ok == 'true'
         run: |
           # Replaces anomalyco/opencode/github: its version lookup is an unauthenticated GitHub API call
           # that fails under shared-runner rate limits and kills the job (exit 1) despite its fallback.
@@ -52,6 +69,7 @@ jobs:
           echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
 
       - name: Run opencode
+        if: steps.cmd.outputs.ok == 'true'
         run: opencode github run
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}

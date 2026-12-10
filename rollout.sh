@@ -5,17 +5,24 @@
 #   ./rollout.sh secrets  [repo...]   set OPENCODE_API_KEY in each repo (asks for the key once, hidden)
 #   ./rollout.sh status   [repo...]   show secret + PR state per repo
 #
-# Safe to re-run: existing branches/PRs are reused, and repos that already have the file are skipped.
+# Safe to re-run: open PRs are updated in place, and repos whose default branch already has this exact file are skipped.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 BRANCH="ci/opencode-review"
 TARGET=".github/workflows/opencode.yml"
 TITLE="ci: add opencode AI code review (OpenCode Go)"
+UPDATE_MSG="ci: update opencode caller from HectorMtz22/ai-review"
 CALLER="caller/opencode.yml"
 
 repos() {
   if [ $# -gt 0 ]; then printf '%s\n' "$@"; else grep -vE '^\s*(#|$)' repos.txt; fi
+}
+
+# Blob sha of $TARGET at a ref, or nothing if it isn't there (gh prints 404 bodies on stdout).
+file_sha() {
+  local out; out=$(gh api "repos/$1/contents/$TARGET?ref=$2" --jq .sha 2>/dev/null) && printf '%s' "$out"
+  return 0
 }
 
 pr_body() {
@@ -33,24 +40,30 @@ EOF
 
 cmd_pr() {
   local content; content=$(base64 < "$CALLER" | tr -d '\n')
+  local want; want=$(git hash-object "$CALLER")
   for repo in $(repos "$@"); do
     printf '%-45s ' "$repo"
     local def; def=$(gh api "repos/$repo" --jq .default_branch)
-    if gh api "repos/$repo/contents/$TARGET?ref=$def" >/dev/null 2>&1; then
-      echo "already on $def, skipped"; continue
+    local on_def; on_def=$(file_sha "$repo" "$def")
+    if [ "$on_def" = "$want" ]; then
+      echo "up to date on $def, skipped"; continue
     fi
+    local title="$TITLE"; [ -n "$on_def" ] && title="$UPDATE_MSG"
     local existing; existing=$(gh pr list -R "$repo" --head "$BRANCH" --state open --json url --jq '.[0].url // empty')
     if [ -z "$existing" ]; then
+      # Start from the default branch; reset a branch left over from an earlier, merged PR.
       local sha; sha=$(gh api "repos/$repo/git/ref/heads/$def" --jq .object.sha)
-      gh api "repos/$repo/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$sha" >/dev/null 2>&1 || true
+      gh api "repos/$repo/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$sha" >/dev/null 2>&1 ||
+        gh api -X PATCH "repos/$repo/git/refs/heads/$BRANCH" -f sha="$sha" -F force=true >/dev/null
     fi
-    local file_sha; file_sha=$(gh api "repos/$repo/contents/$TARGET?ref=$BRANCH" --jq .sha 2>/dev/null || true)
-    gh api -X PUT "repos/$repo/contents/$TARGET" -f message="$TITLE" -f content="$content" \
+    local file_sha; file_sha=$(file_sha "$repo" "$BRANCH")
+    local msg="$title"; [ -n "$file_sha" ] && msg="$UPDATE_MSG"
+    gh api -X PUT "repos/$repo/contents/$TARGET" -f message="$msg" -f content="$content" \
       -f branch="$BRANCH" ${file_sha:+-f sha="$file_sha"} >/dev/null
     if [ -n "$existing" ]; then
       echo "updated $existing"
     else
-      gh pr create -R "$repo" --base "$def" --head "$BRANCH" --title "$TITLE" --body "$(pr_body)"
+      gh pr create -R "$repo" --base "$def" --head "$BRANCH" --title "$title" --body "$(pr_body)"
     fi
   done
 }

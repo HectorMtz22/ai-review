@@ -34,7 +34,7 @@ Adds automatic AI code review with opencode on the OpenCode Go subscription. The
   comments with severity and `suggestion` blocks. It posts as `github-actions[bot]` and doesn't push.
 - **`/oc …` comments** from the owner or collaborators: questions or code changes.
 - Skipped quietly until the `OPENCODE_API_KEY` secret is set (`./rollout.sh secrets` in ai-review).
-- Model: `opencode-go/glm-5.3` by default; override with the repo variable `OPENCODE_MODEL`.
+- Model: `opencode-go/glm-5.4` by default; override with the repo variable `OPENCODE_MODEL`.
 EOF
 }
 

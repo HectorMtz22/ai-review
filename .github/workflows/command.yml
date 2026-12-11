@@ -75,5 +75,5 @@ jobs:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ github.token }}
-          MODEL: ${{ inputs.model || vars.OPENCODE_MODEL || 'opencode-go/glm-5.3' }}
+          MODEL: ${{ inputs.model || vars.OPENCODE_MODEL || 'opencode-go/glm-5.4' }}
           USE_GITHUB_TOKEN: "true"

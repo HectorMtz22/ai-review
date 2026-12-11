@@ -3,8 +3,12 @@
 Automatic AI code review on every PR across my repos, run by
 [opencode](https://opencode.ai/docs/github/) on the **OpenCode Go** subscription.
 
-- `.github/workflows/review.yml`: reusable workflow. It reviews a PR and posts one review with a
-  summary, a walkthrough table and inline comments with severity labels and `suggestion` blocks.
+- `.github/workflows/review.yml`: reusable workflow. It runs three reviewer subagents in parallel,
+  checks their findings, and posts one review with a short summary, a walkthrough table and inline
+  comments labelled by severity and area, with `suggestion` blocks.
+- `agents/`: the reviewer subagents, installed into opencode's global config on each run:
+  `review-security` (dependencies, databases, secrets, auth, injection), `review-qa` (regressions,
+  edge cases, reliability, tests) and `review-engineering` (repo conventions, lint rules, complexity).
 - `.github/workflows/command.yml`: reusable workflow that answers `/oc …` comments from the owner
   or collaborators.
 - `caller/opencode.yml`: the small file each repo gets as `.github/workflows/opencode.yml`.
@@ -29,9 +33,10 @@ which is git-ignored (see `repos.example.txt`) so private repo names aren't publ
 
 ## Cost
 
-- Model usage comes out of the OpenCode Go plan.
+- Model usage comes out of the OpenCode Go plan. Each review runs three subagents, so it uses
+  several times the tokens of a single-agent review; docs-only PRs skip them.
 - Runner time counts against GitHub Actions minutes for private repos only. The whole job counts,
-  including the time spent waiting on the model. Public repos are free. `timeout-minutes: 20`
+  including the time spent waiting on the model. Public repos are free. `timeout-minutes: 30`
   caps a runaway review.
 - To stop using minutes entirely, run a self-hosted runner (e.g. on TrueNAS) and change
   `runs-on` in `review.yml` and `command.yml`.

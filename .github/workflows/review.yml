@@ -159,6 +159,9 @@ jobs:
           task="Review pull request #$PR in $GITHUB_REPOSITORY. Base branch: $BASE (read the diff with: git diff origin/$BASE...HEAD). Head commit: $HEAD_SHA. The repo is checked out at the head commit."
           while read -r name model; do
             (
+              # Own data folder: on a fresh runner, reviewers that start together race to create
+              # OpenCode's shared database, and the losers crash at startup.
+              export XDG_DATA_HOME="$RUNNER_TEMP/opencode-$name"
               start=$(date +%s)
               code=0
               timeout "$REVIEWER_TIMEOUT" opencode run --standalone --archived --auto \
@@ -169,6 +172,8 @@ jobs:
               elif [ -z "$text" ]; then text="FAILED (exit $code)."; fi
               printf '%s\n' "$text" > "$out/$name.md"
               echo "$name ($model): exit $code after $(( $(date +%s) - start ))s"
+              # OpenCode reports its errors on stdout, as JSON events, not in the .log file.
+              jq -rR --arg name "$name" 'fromjson? | select(.type? == "error") | "\($name) error: \(.error | tojson | .[:2000])"' "$out/$name.json" || true
             ) &
           done < "$RUNNER_TEMP/plan.txt"
           wait
